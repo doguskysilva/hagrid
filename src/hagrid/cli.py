@@ -1,13 +1,15 @@
 """Command-line interface for managing local Git repositories."""
 
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
+from hagrid import __version__
 from hagrid.config import repository_registry_path
-from hagrid.registry import RepositoryRegistry
+from hagrid.registry import RegistryFormatError, RepositoryRegistry
 from hagrid.status import RepositoryStatus, RepositoryStatusError, inspect_repository
 from hagrid.sync import RepositorySyncError, SyncAction, SyncResult, sync_repository
 
@@ -18,8 +20,39 @@ app = typer.Typer(
 )
 
 
+def _version_callback(value: bool | None) -> bool | None:
+    if value:
+        typer.echo(f"Hagrid {__version__}")
+        raise typer.Exit()
+    return value
+
+
+@app.callback()
+def _main(
+    version: Annotated[
+        bool | None,
+        typer.Option(
+            "--version",
+            callback=_version_callback,
+            is_eager=True,
+            help="Show the installed Hagrid version.",
+        ),
+    ] = None,
+) -> None:
+    """Manage the local repositories registered with Hagrid."""
+    del version
+
+
 def _registry() -> RepositoryRegistry:
     return RepositoryRegistry(repository_registry_path())
+
+
+def _registry_call[T](operation: Callable[[], T]) -> T:
+    try:
+        return operation()
+    except RegistryFormatError as error:
+        typer.echo(f"Repository registry is invalid: {error}", err=True)
+        raise typer.Exit(code=1) from error
 
 
 def _repository_root(folder: Path) -> Path | None:
@@ -58,7 +91,8 @@ def add(
         typer.echo(f"Not a Git repository: {folder}", err=True)
         raise typer.Exit(code=1)
 
-    if not _registry().add(repository):
+    registered = _registry_call(lambda: _registry().add(repository))
+    if not registered:
         typer.echo(f"Repository already registered: {repository}", err=True)
         raise typer.Exit(code=1)
 
@@ -68,7 +102,7 @@ def add(
 @app.command("list")
 def list_repositories() -> None:
     """List registered repositories."""
-    repositories = _registry().repositories()
+    repositories = _registry_call(lambda: _registry().repositories())
     if not repositories:
         typer.echo("No repositories are registered.")
         return
@@ -80,7 +114,7 @@ def list_repositories() -> None:
 @app.command()
 def status() -> None:
     """Show working-tree and upstream status for registered repositories."""
-    repositories = _registry().repositories()
+    repositories = _registry_call(lambda: _registry().repositories())
     if not repositories:
         typer.echo("No repositories are registered.")
         return
@@ -132,7 +166,7 @@ def sync(
     ] = False,
 ) -> None:
     """Fetch and push committed changes without creating commits."""
-    repositories = _registry().repositories()
+    repositories = _registry_call(lambda: _registry().repositories())
     if not repositories:
         typer.echo("No repositories are registered.")
         return
@@ -158,6 +192,11 @@ def _sync_summary(result: SyncResult, *, dry_run: bool) -> str:
     if result.action is SyncAction.BLOCKED:
         if result.upstream is None:
             message = "skipped: no upstream configured"
+        elif dry_run:
+            message = (
+                f"skipped: last fetched status shows {result.upstream} is ahead by "
+                f"{result.behind} commit(s); remote was not fetched"
+            )
         else:
             message = (
                 f"skipped: {result.upstream} is ahead by {result.behind} commit(s); "
@@ -185,7 +224,8 @@ def remove(
 ) -> None:
     """Remove a repository from Hagrid's registry."""
     repository = folder.resolve()
-    if not _registry().remove(repository):
+    removed = _registry_call(lambda: _registry().remove(repository))
+    if not removed:
         typer.echo(f"Repository is not registered: {repository}", err=True)
         raise typer.Exit(code=1)
 

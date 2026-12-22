@@ -28,6 +28,12 @@ uv run hagrid --help
 
 ## Uso
 
+Confira a versão instalada:
+
+```console
+hagrid --version
+```
+
 Cadastre um repositório. O caminho pode apontar para uma subpasta; Hagrid identifica e registra a raiz Git.
 
 ```console
