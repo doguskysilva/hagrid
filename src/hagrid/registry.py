@@ -1,5 +1,7 @@
 """Persistent storage for the repositories managed by Hagrid."""
 
+from __future__ import annotations
+
 import json
 import os
 import tempfile
