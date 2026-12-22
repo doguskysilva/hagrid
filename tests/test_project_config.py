@@ -8,7 +8,11 @@ def test_project_metadata_and_quality_tools_are_configured() -> None:
 
     assert config["project"]["name"] == "hagrid"
     assert config["project"]["requires-python"] == ">=3.12"
-    assert "typer" in config["project"]["dependencies"][0]
+    runtime_dependencies = {
+        dependency.split(">", maxsplit=1)[0]
+        for dependency in config["project"]["dependencies"]
+    }
+    assert {"platformdirs", "typer"} <= runtime_dependencies
     assert {"pytest", "ruff"} <= {
         dependency.split(">", maxsplit=1)[0]
         for dependency in config["dependency-groups"]["dev"]
