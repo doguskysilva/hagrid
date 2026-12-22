@@ -75,12 +75,15 @@ Instalações antigas guardavam caminhos num `repositories.txt` no diretório at
 
 ## Desenvolvimento
 
+O código da CLI fica em `src/hagrid/cli.py`. O registro persiste caminhos; a inspeção e a sincronização Git ficam em módulos separados.
+
 ```console
 uv sync --locked
 uv run ruff check .
 uv run ruff format --check .
 uv run pytest
+uv build
 ```
 
-O GitHub Actions executa essas verificações em Python 3.12, 3.13 e 3.14.
+Os testes usam repositórios temporários para estados Git controlados e incluem um teste de integração com o checkout do Hagrid. O GitHub Actions executa lint, formatação e testes em Python 3.12, 3.13 e 3.14.
 
