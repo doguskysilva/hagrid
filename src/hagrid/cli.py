@@ -2,12 +2,19 @@
 
 import subprocess
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
 from hagrid import __version__
+from hagrid.backup import (
+    BackupAction,
+    BackupResult,
+    RepositoryBackupError,
+    backup_repository,
+)
 from hagrid.config import repository_registry_path
 from hagrid.registry import RegistryFormatError, RepositoryRegistry
 from hagrid.status import RepositoryStatus, RepositoryStatusError, inspect_repository
@@ -216,6 +223,99 @@ def _sync_summary(result: SyncResult, *, dry_run: bool) -> str:
     if result.working_tree_dirty:
         message += "; uncommitted changes left untouched"
     return message
+
+
+@app.command()
+def backup(
+    message: Annotated[
+        str | None,
+        typer.Option(
+            "--message",
+            "-m",
+            help="Commit message used for every repository.",
+        ),
+    ] = None,
+    dry_run: Annotated[
+        bool,
+        typer.Option(
+            "--dry-run",
+            help="Report proposed files without changing or contacting Git.",
+        ),
+    ] = False,
+    repository: Annotated[
+        Path | None,
+        typer.Option(
+            "--repository",
+            metavar="PATH",
+            help="Limit the operation to one registered repository.",
+        ),
+    ] = None,
+) -> None:
+    """Create a backup commit and push it to the configured upstream."""
+    repositories = _registry_call(lambda: _registry().repositories())
+    if repository is not None:
+        selected = repository.expanduser().resolve()
+        if selected not in repositories:
+            typer.echo(f"Repository is not registered: {selected}", err=True)
+            raise typer.Exit(code=1)
+        repositories = (selected,)
+
+    if not repositories:
+        typer.echo("No repositories are registered.")
+        return
+
+    commit_message = message or (
+        f"Backup by Hagrid on {datetime.now().astimezone():%Y-%m-%d %H:%M:%S %z}"
+    )
+    failed = False
+    for repository_path in repositories:
+        try:
+            result = backup_repository(
+                repository_path,
+                message=commit_message,
+                dry_run=dry_run,
+            )
+        except (RepositoryStatusError, RepositoryBackupError) as error:
+            typer.echo(f"{repository_path}: backup failed: {error}", err=True)
+            failed = True
+            continue
+
+        typer.echo(f"{repository_path}: {_backup_summary(result, dry_run=dry_run)}")
+        if result.action in (
+            BackupAction.SKIPPED,
+            BackupAction.PUSH_FAILED,
+            BackupAction.FAILED,
+        ):
+            failed = True
+        if dry_run and result.action is BackupAction.DRY_RUN:
+            for proposed_file in result.proposed_files:
+                typer.echo(f"  would stage: {proposed_file}")
+
+    if failed:
+        raise typer.Exit(code=1)
+
+
+def _backup_summary(result: BackupResult, *, dry_run: bool) -> str:
+    del dry_run
+    if result.action is BackupAction.DRY_RUN:
+        return "would create and push a backup commit"
+    if result.action is BackupAction.CREATED_PUSHED:
+        return "backup commit created and pushed"
+    if result.action is BackupAction.NO_CHANGES:
+        return "no changes to back up"
+    if result.action is BackupAction.PUSH_FAILED:
+        message = "backup commit created, push failed"
+        if result.error:
+            message += f": {result.error}"
+        return message
+    if result.action is BackupAction.FAILED:
+        message = "backup failed"
+        if result.error:
+            message += f": {result.error}"
+        return message
+    if result.reason:
+        return f"skipped: {result.reason}"
+    return "skipped"
 
 
 @app.command()
