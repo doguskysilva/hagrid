@@ -139,7 +139,7 @@ def test_backup_remote_ahead_is_skipped_after_fetch(tmp_path: Path) -> None:
     repository, remote = _repository_with_remote(tmp_path)
     other = tmp_path / "other"
     subprocess.run(
-        ["git", "clone", str(remote), str(other)],
+        ["git", "clone", "--branch", "main", str(remote), str(other)],
         check=True,
         capture_output=True,
     )
