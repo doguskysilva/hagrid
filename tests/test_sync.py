@@ -10,8 +10,13 @@ from hagrid.sync import RepositorySyncError, SyncAction, sync_repository
 
 
 def _git(repository: Path, *arguments: str) -> str:
+    git_directory = (
+        ["git", "--git-dir", str(repository)]
+        if (repository / "HEAD").is_file()
+        else ["git", "-C", str(repository)]
+    )
     result = subprocess.run(
-        ["git", "-C", str(repository), *arguments],
+        [*git_directory, *arguments],
         check=True,
         capture_output=True,
         text=True,

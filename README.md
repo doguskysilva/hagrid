@@ -68,6 +68,27 @@ hagrid sync
 
 `sync` fetches from the remote and pushes local commits when the remote has no newer commits. If the local branch is behind or has diverged, Hagrid stops for that repository and asks you to reconcile the branches. The command does not create commits, pull, merge, rebase, or alter uncommitted local files. The `--dry-run` option does not contact remotes; it uses the state from the last fetch.
 
+Create one backup commit from all staged, unstaged, and non-ignored untracked
+changes, then push it to the configured upstream:
+
+```console
+hagrid backup
+hagrid backup --message "End-of-day snapshot"
+hagrid backup --repository ~/src/my-project
+hagrid backup --dry-run
+```
+
+Without `--message`/`-m`, Hagrid uses a timestamped message containing the local
+date, time, and UTC offset. `.gitignore` controls which untracked files are
+excluded. `backup --dry-run` is read-only and reports the files that would be
+staged; it does not fetch or contact remotes.
+
+`backup` fetches before creating a commit and skips a branch that is behind or
+has diverged from its upstream. It does not switch branches or pull, merge,
+rebase, reset, amend, or force-push. Ignored files are not staged. A clean
+working tree creates no empty commit. If pushing a newly created commit fails,
+the commit remains in the local branch and Hagrid reports it as local-only.
+
 ## Registry
 
 The registry is stored as `repositories.json` in the user's platform-specific configuration directory, selected by `platformdirs`. It contains absolute paths and a format version. Hagrid creates the file when you register the first repository.
