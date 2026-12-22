@@ -1,7 +1,5 @@
 # Hagrid
 
-**Who could take better care of my local repositories?**
-
 ![Hagrid](./hagrid.jpeg)
 
 Hagrid is a command-line tool for tracking local Git repositories, checking their status, and pushing existing commits to their remotes.
