@@ -1,81 +1,82 @@
 # Hagrid
 
-**Quem poderia cuidar melhor dos meus repositórios locais?**  
-*Who could take better care of my local repositories?*
+**Who could take better care of my local repositories?**
 
-Hagrid é uma CLI para manter um registro dos seus repositórios Git locais, consultar o estado de cada um e enviar commits existentes para os remotos.
+![image](https://observatoriog.bol.uol.com.br/wordpress/wp-content/uploads/2020/09/Rubeus-Hagrid.jpg)
 
-## Requisitos
+Hagrid is a command-line tool for tracking local Git repositories, checking their status, and pushing existing commits to their remotes.
 
-- Python 3.12 ou mais recente
+## Requirements
+
+- Python 3.12 or newer
 - Git
 - [uv](https://docs.astral.sh/uv/)
 
-## Instalação
+## Installation
 
-Dentro do clone do Hagrid, instale a ferramenta no ambiente do usuário:
+From a Hagrid clone, install the tool for your user:
 
 ```console
 uv tool install .
 ```
 
-Para desenvolver no clone:
+To work on the source checkout:
 
 ```console
 uv sync --locked
 uv run hagrid --help
 ```
 
-## Uso
+## Usage
 
-Confira a versão instalada:
+Check the installed version:
 
 ```console
 hagrid --version
 ```
 
-Cadastre um repositório. O caminho pode apontar para uma subpasta; Hagrid identifica e registra a raiz Git.
+Register a repository. The path can point to a subdirectory; Hagrid finds and records the Git root.
 
 ```console
-hagrid add ~/src/meu-projeto
+hagrid add ~/src/my-project
 hagrid list
 ```
 
-Consulte arquivos staged, unstaged, não rastreados e a distância em relação ao upstream:
+Inspect staged, unstaged, and untracked files, as well as the branch's distance from its upstream:
 
 ```console
 hagrid status
 ```
 
-Remova um caminho do registro:
+Remove a repository from the registry:
 
 ```console
-hagrid remove ~/src/meu-projeto
+hagrid remove ~/src/my-project
 ```
 
-Veja o que a sincronização faria sem contactar o remoto:
+Preview synchronization without contacting the remote:
 
 ```console
 hagrid sync --dry-run
 ```
 
-Sincronize commits existentes:
+Synchronize existing commits:
 
 ```console
 hagrid sync
 ```
 
-`sync` faz `fetch` e envia commits locais quando o remoto não tem commits mais novos. Se o branch local estiver atrás ou divergente, Hagrid interrompe esse repositório e informa que é preciso reconciliar os branches. O comando não cria commits, não faz pull, merge ou rebase e não altera arquivos locais não commitados. A opção `--dry-run` não contacta remotos; ela se baseia no último estado conhecido pelo Git.
+`sync` fetches from the remote and pushes local commits when the remote has no newer commits. If the local branch is behind or has diverged, Hagrid stops for that repository and asks you to reconcile the branches. The command does not create commits, pull, merge, rebase, or alter uncommitted local files. The `--dry-run` option does not contact remotes; it uses the state from the last fetch.
 
-## Registro
+## Registry
 
-O registro fica no diretório de configuração do usuário, escolhido pela biblioteca `platformdirs`, em `repositories.json`. Ele contém caminhos absolutos e uma versão de formato. Hagrid cria o arquivo no primeiro cadastro.
+The registry is stored as `repositories.json` in the user's platform-specific configuration directory, selected by `platformdirs`. It contains absolute paths and a format version. Hagrid creates the file when you register the first repository.
 
-Instalações antigas guardavam caminhos num `repositories.txt` no diretório atual. Hagrid não importa esse arquivo automaticamente; cadastre os caminhos novamente com `hagrid add`.
+Older Hagrid versions stored paths in a `repositories.txt` file in the current directory. Hagrid does not import that file automatically; register those paths again with `hagrid add`.
 
-## Desenvolvimento
+## Development
 
-O código da CLI fica em `src/hagrid/cli.py`. O registro persiste caminhos; a inspeção e a sincronização Git ficam em módulos separados.
+The CLI is in `src/hagrid/cli.py`. Registry persistence, Git status inspection, and synchronization are kept in separate modules.
 
 ```console
 uv sync --locked
@@ -85,5 +86,5 @@ uv run pytest
 uv build
 ```
 
-Os testes usam repositórios temporários para estados Git controlados e incluem um teste de integração com o checkout do Hagrid. O GitHub Actions executa lint, formatação e testes em Python 3.12, 3.13 e 3.14.
+Tests use temporary repositories for controlled Git states and include an integration test against the Hagrid checkout. GitHub Actions runs linting, formatting checks, and tests on Python 3.12, 3.13, and 3.14.
 
