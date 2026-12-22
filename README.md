@@ -2,7 +2,7 @@
 
 **Who could take better care of my local repositories?**
 
-![image](https://observatoriog.bol.uol.com.br/wordpress/wp-content/uploads/2020/09/Rubeus-Hagrid.jpg)
+![Hagrid](./hagrid.jpeg)
 
 Hagrid is a command-line tool for tracking local Git repositories, checking their status, and pushing existing commits to their remotes.
 
