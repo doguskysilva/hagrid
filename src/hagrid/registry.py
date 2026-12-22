@@ -19,7 +19,7 @@ class RepositoryRegistry:
 
     path: Path
 
-    def list(self) -> tuple[Path, ...]:
+    def repositories(self) -> tuple[Path, ...]:
         """Return registered repositories in insertion order."""
         if not self.path.exists():
             return ()
@@ -46,7 +46,7 @@ class RepositoryRegistry:
     def add(self, repository: Path) -> bool:
         """Register a repository, returning false if it is already present."""
         resolved = repository.expanduser().resolve()
-        repositories = list(self.list())
+        repositories = list(self.repositories())
         if resolved in repositories:
             return False
 
@@ -56,7 +56,7 @@ class RepositoryRegistry:
     def remove(self, repository: Path) -> bool:
         """Unregister a repository, returning false if it was not present."""
         resolved = repository.expanduser().resolve()
-        repositories = list(self.list())
+        repositories = list(self.repositories())
         if resolved not in repositories:
             return False
 

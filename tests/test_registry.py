@@ -15,7 +15,7 @@ def test_registry_path_uses_platform_config_directory() -> None:
 def test_missing_registry_is_empty(tmp_path: Path) -> None:
     registry = RepositoryRegistry(tmp_path / "config" / "repositories.json")
 
-    assert registry.list() == ()
+    assert registry.repositories() == ()
 
 
 def test_add_normalizes_path_and_ignores_duplicates(tmp_path: Path) -> None:
@@ -25,7 +25,7 @@ def test_add_normalizes_path_and_ignores_duplicates(tmp_path: Path) -> None:
 
     assert registry.add(repository)
     assert not registry.add(repository / ".." / "repo")
-    assert registry.list() == (repository.resolve(),)
+    assert registry.repositories() == (repository.resolve(),)
 
 
 def test_remove_returns_false_for_unknown_repository(tmp_path: Path) -> None:
@@ -36,7 +36,7 @@ def test_remove_returns_false_for_unknown_repository(tmp_path: Path) -> None:
 
     assert not registry.remove(tmp_path / "other")
     assert registry.remove(repository)
-    assert registry.list() == ()
+    assert registry.repositories() == ()
 
 
 def test_malformed_registry_has_a_clear_error(tmp_path: Path) -> None:
@@ -45,4 +45,4 @@ def test_malformed_registry_has_a_clear_error(tmp_path: Path) -> None:
     registry = RepositoryRegistry(path)
 
     with pytest.raises(RegistryFormatError, match="Unsupported or invalid"):
-        registry.list()
+        registry.repositories()

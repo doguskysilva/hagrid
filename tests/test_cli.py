@@ -83,7 +83,7 @@ def test_remove_unregisters_repository(tmp_path: Path, monkeypatch) -> None:
 
     assert result.exit_code == 0
     assert "Removed repository" in result.output
-    assert cli.RepositoryRegistry(registry_path).list() == ()
+    assert cli.RepositoryRegistry(registry_path).repositories() == ()
 
 
 def test_remove_reports_unregistered_repository(tmp_path: Path, monkeypatch) -> None:
