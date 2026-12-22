@@ -9,6 +9,7 @@ import typer
 from hagrid.config import repository_registry_path
 from hagrid.registry import RepositoryRegistry
 from hagrid.status import RepositoryStatus, RepositoryStatusError, inspect_repository
+from hagrid.sync import RepositorySyncError, SyncAction, SyncResult, sync_repository
 
 app = typer.Typer(
     add_completion=False,
@@ -118,6 +119,64 @@ def _upstream_summary(state: RepositoryStatus) -> str:
     if state.ahead == 0 and state.behind == 0:
         return f"up to date with {state.upstream}"
     return f"{state.upstream}: ahead {state.ahead}, behind {state.behind}"
+
+
+@app.command()
+def sync(
+    dry_run: Annotated[
+        bool,
+        typer.Option(
+            "--dry-run",
+            help="Show planned actions without contacting remotes.",
+        ),
+    ] = False,
+) -> None:
+    """Fetch and push committed changes without creating commits."""
+    repositories = _registry().repositories()
+    if not repositories:
+        typer.echo("No repositories are registered.")
+        return
+
+    failed = False
+    for repository in repositories:
+        try:
+            result = sync_repository(repository, dry_run=dry_run)
+        except (RepositoryStatusError, RepositorySyncError) as error:
+            typer.echo(f"Synchronization failed for {repository}: {error}", err=True)
+            failed = True
+            continue
+
+        typer.echo(f"{repository}: {_sync_summary(result, dry_run=dry_run)}")
+        if result.action is SyncAction.BLOCKED:
+            failed = True
+
+    if failed:
+        raise typer.Exit(code=1)
+
+
+def _sync_summary(result: SyncResult, *, dry_run: bool) -> str:
+    if result.action is SyncAction.BLOCKED:
+        if result.upstream is None:
+            message = "skipped: no upstream configured"
+        else:
+            message = (
+                f"skipped: {result.upstream} is ahead by {result.behind} commit(s); "
+                "reconcile the branch before pushing"
+            )
+    elif result.action is SyncAction.DRY_RUN:
+        message = (
+            f"dry run: would push {result.ahead} commit(s); remote was not fetched"
+        )
+    elif result.action is SyncAction.PUSHED:
+        message = f"pushed {result.ahead} commit(s)"
+    else:
+        message = f"up to date with {result.upstream}"
+        if dry_run:
+            message += " according to the last fetch"
+
+    if result.working_tree_dirty:
+        message += "; uncommitted changes left untouched"
+    return message
 
 
 @app.command()
