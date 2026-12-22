@@ -1,6 +1,7 @@
 import subprocess
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from hagrid import cli
@@ -83,7 +84,7 @@ def test_remove_unregisters_repository(tmp_path: Path, monkeypatch) -> None:
 
     assert result.exit_code == 0
     assert "Removed repository" in result.output
-    assert cli.RepositoryRegistry(registry_path).list() == ()
+    assert cli.RepositoryRegistry(registry_path).repositories() == ()
 
 
 def test_remove_reports_unregistered_repository(tmp_path: Path, monkeypatch) -> None:
@@ -95,3 +96,24 @@ def test_remove_reports_unregistered_repository(tmp_path: Path, monkeypatch) -> 
 
     assert result.exit_code == 1
     assert "is not registered" in result.output
+
+
+def test_malformed_registry_is_reported_without_traceback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registry_path = tmp_path / "repositories.json"
+    registry_path.write_text("not JSON", encoding="utf-8")
+    monkeypatch.setattr(cli, "repository_registry_path", lambda: registry_path)
+
+    result = runner.invoke(cli.app, ["list"])
+
+    assert result.exit_code == 1
+    assert "Repository registry is invalid" in result.output
+    assert "Traceback" not in result.output
+
+
+def test_version_option_prints_installed_version() -> None:
+    result = runner.invoke(cli.app, ["--version"])
+
+    assert result.exit_code == 0
+    assert result.output.strip() == "Hagrid 0.2.0"

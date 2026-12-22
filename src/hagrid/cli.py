@@ -1,13 +1,17 @@
 """Command-line interface for managing local Git repositories."""
 
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
+from hagrid import __version__
 from hagrid.config import repository_registry_path
-from hagrid.registry import RepositoryRegistry
+from hagrid.registry import RegistryFormatError, RepositoryRegistry
+from hagrid.status import RepositoryStatus, RepositoryStatusError, inspect_repository
+from hagrid.sync import RepositorySyncError, SyncAction, SyncResult, sync_repository
 
 app = typer.Typer(
     add_completion=False,
@@ -16,8 +20,39 @@ app = typer.Typer(
 )
 
 
+def _version_callback(value: bool | None) -> bool | None:
+    if value:
+        typer.echo(f"Hagrid {__version__}")
+        raise typer.Exit()
+    return value
+
+
+@app.callback()
+def _main(
+    version: Annotated[
+        bool | None,
+        typer.Option(
+            "--version",
+            callback=_version_callback,
+            is_eager=True,
+            help="Show the installed Hagrid version.",
+        ),
+    ] = None,
+) -> None:
+    """Manage the local repositories registered with Hagrid."""
+    del version
+
+
 def _registry() -> RepositoryRegistry:
     return RepositoryRegistry(repository_registry_path())
+
+
+def _registry_call[T](operation: Callable[[], T]) -> T:
+    try:
+        return operation()
+    except RegistryFormatError as error:
+        typer.echo(f"Repository registry is invalid: {error}", err=True)
+        raise typer.Exit(code=1) from error
 
 
 def _repository_root(folder: Path) -> Path | None:
@@ -56,7 +91,8 @@ def add(
         typer.echo(f"Not a Git repository: {folder}", err=True)
         raise typer.Exit(code=1)
 
-    if not _registry().add(repository):
+    registered = _registry_call(lambda: _registry().add(repository))
+    if not registered:
         typer.echo(f"Repository already registered: {repository}", err=True)
         raise typer.Exit(code=1)
 
@@ -66,7 +102,7 @@ def add(
 @app.command("list")
 def list_repositories() -> None:
     """List registered repositories."""
-    repositories = _registry().list()
+    repositories = _registry_call(lambda: _registry().repositories())
     if not repositories:
         typer.echo("No repositories are registered.")
         return
@@ -76,12 +112,120 @@ def list_repositories() -> None:
 
 
 @app.command()
+def status() -> None:
+    """Show working-tree and upstream status for registered repositories."""
+    repositories = _registry_call(lambda: _registry().repositories())
+    if not repositories:
+        typer.echo("No repositories are registered.")
+        return
+
+    failed = False
+    for repository in repositories:
+        try:
+            state = inspect_repository(repository)
+        except RepositoryStatusError as error:
+            typer.echo(f"Unable to inspect {repository}: {error}", err=True)
+            failed = True
+            continue
+
+        working_tree = "clean" if state.clean else _change_summary(state)
+        upstream = _upstream_summary(state)
+        typer.echo(f"{repository}: {state.branch}; {working_tree}; {upstream}")
+
+    if failed:
+        raise typer.Exit(code=1)
+
+
+def _change_summary(state: RepositoryStatus) -> str:
+    changes = []
+    if state.staged:
+        changes.append(f"{state.staged} staged")
+    if state.unstaged:
+        changes.append(f"{state.unstaged} unstaged")
+    if state.untracked:
+        changes.append(f"{state.untracked} untracked")
+    return ", ".join(changes)
+
+
+def _upstream_summary(state: RepositoryStatus) -> str:
+    if state.upstream is None:
+        return "no upstream"
+    if state.ahead == 0 and state.behind == 0:
+        return f"up to date with {state.upstream}"
+    return f"{state.upstream}: ahead {state.ahead}, behind {state.behind}"
+
+
+@app.command()
+def sync(
+    dry_run: Annotated[
+        bool,
+        typer.Option(
+            "--dry-run",
+            help="Show planned actions without contacting remotes.",
+        ),
+    ] = False,
+) -> None:
+    """Fetch and push committed changes without creating commits."""
+    repositories = _registry_call(lambda: _registry().repositories())
+    if not repositories:
+        typer.echo("No repositories are registered.")
+        return
+
+    failed = False
+    for repository in repositories:
+        try:
+            result = sync_repository(repository, dry_run=dry_run)
+        except (RepositoryStatusError, RepositorySyncError) as error:
+            typer.echo(f"Synchronization failed for {repository}: {error}", err=True)
+            failed = True
+            continue
+
+        typer.echo(f"{repository}: {_sync_summary(result, dry_run=dry_run)}")
+        if result.action is SyncAction.BLOCKED:
+            failed = True
+
+    if failed:
+        raise typer.Exit(code=1)
+
+
+def _sync_summary(result: SyncResult, *, dry_run: bool) -> str:
+    if result.action is SyncAction.BLOCKED:
+        if result.upstream is None:
+            message = "skipped: no upstream configured"
+        elif dry_run:
+            message = (
+                f"skipped: last fetched status shows {result.upstream} is ahead by "
+                f"{result.behind} commit(s); remote was not fetched"
+            )
+        else:
+            message = (
+                f"skipped: {result.upstream} is ahead by {result.behind} commit(s); "
+                "reconcile the branch before pushing"
+            )
+    elif result.action is SyncAction.DRY_RUN:
+        message = (
+            f"dry run: would push {result.ahead} commit(s); remote was not fetched"
+        )
+    elif result.action is SyncAction.PUSHED:
+        message = f"pushed {result.ahead} commit(s)"
+    else:
+        message = f"up to date with {result.upstream}"
+        if dry_run:
+            message += " according to the last fetch"
+
+    if result.working_tree_dirty:
+        message += "; uncommitted changes left untouched"
+    return message
+
+
+@app.command()
 def remove(
     folder: Annotated[Path, typer.Argument(metavar="PATH", resolve_path=True)],
 ) -> None:
     """Remove a repository from Hagrid's registry."""
     repository = folder.resolve()
-    if not _registry().remove(repository):
+    removed = _registry_call(lambda: _registry().remove(repository))
+    if not removed:
         typer.echo(f"Repository is not registered: {repository}", err=True)
         raise typer.Exit(code=1)
 
